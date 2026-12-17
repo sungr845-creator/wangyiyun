@@ -1,0 +1,8 @@
+Package: com.sungr845.ncmnopopup
+Name: NcmNoPopup
+Version: 1.0
+Architecture: iphoneos-arm64
+Description: Disable Kuka popup
+Maintainer: sungr845
+Author: sungr845
+Section: Tweaks
