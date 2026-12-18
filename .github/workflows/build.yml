@@ -2,64 +2,10 @@ name: build
 on: [push, workflow_dispatch]
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Compile dylib
-        run: |
-          set -e
-          sudo apt-get update
-          sudo apt-get install -y clang lld llvm curl unzip
-
-          curl -fL --retry 3 -o sdk.zip https://github.com/theos/sdks/archive/refs/heads/master.zip
-          unzip -q sdk.zip
-
-          SDK_DIR=$(find . -type d -name "*.sdk" | head -n 1)
-          echo "SDK_DIR=$SDK_DIR"
-
-          cat > block.m <<'EOF'
-          #import <UIKit/UIKit.h>
-          #import <objc/runtime.h>
-
-          static void (*orig)(id, SEL, UIViewController *, BOOL, void (^)(void));
-
-          static void hooked(id self, SEL _cmd, UIViewController *vc, BOOL animated, void (^done)(void)) {
-              UIViewController *top = vc;
-              if ([vc isKindOfClass:[UINavigationController class]])
-                  top = ((UINavigationController *)vc).viewControllers.firstObject;
-              if ([NSStringFromClass([top class]) isEqualToString:@"XXPopupViewController"]) {
-                  if (done) done();
-                  return;
-              }
-              orig(self, _cmd, vc, animated, done);
-          }
-
-          __attribute__((constructor)) static void init(void) {
-              SEL sel = @selector(presentViewController:animated:completion:);
-              Method m = class_getInstanceMethod([UIViewController class], sel);
-              orig = (void *)method_setImplementation(m, (IMP)hooked);
-          }
-          EOF
-
-          SYSROOT="$PWD/$SDK_DIR"
-          clang -arch arm64 -target arm64-apple-ios13.0 \
-            -isysroot "$SYSROOT" \
-            -dynamiclib -fobjc-arc \
-            -fuse-ld=lld \
-            -Wl,-platform_version,ios,13.0,16.5 \
-            -F"$SYSROOT/System/Library/Frameworks" \
-            -L"$SYSROOT/usr/lib" \
-            -lobjc \
-            "$SYSROOT/System/Library/Frameworks/UIKit.framework/UIKit.tbd" \
-            "$SYSROOT/System/Library/Frameworks/Foundation.framework/Foundation.tbd" \
-            "$SYSROOT/usr/lib/libobjc.tbd" \
-            "$SYSROOT/usr/lib/libSystem.tbd" \
-            block.m -o block.dylib
-
-          file block.dylib
-          ls -lh block.dylib
-
+      - run: xcrun -sdk iphoneos clang -arch arm64 -dynamiclib -fobjc-arc -miphoneos-version-min=13.0 -framework UIKit -framework Foundation block.m -o block.dylib
       - uses: actions/upload-artifact@v4
         with:
           name: block
